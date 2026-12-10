@@ -1,0 +1,105 @@
+{
+  "language": "Python 3.12 + HTML/CSS/JavaScript + SQLite + Redis",
+  "project_shape": "fullstack",
+  "source_extensions": [
+    ".py",
+    ".html",
+    ".css",
+    ".js"
+  ],
+  "build_command": "docker compose build desk",
+  "start_command": "docker compose up -d --wait",
+  "testing": "deferred",
+  "workflow_checks": [
+    {
+      "workflow_id": "accept-first",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow lifecycle",
+      "expected": "原子提交日志与接收号",
+      "evidence": "独立负载容器的 lifecycle 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "accept-repeat",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow lifecycle",
+      "expected": "重复请求仍返回原接收号",
+      "evidence": "独立负载容器的 lifecycle 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "accept-conflict",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow lifecycle",
+      "expected": "返回内容冲突，保留原任务",
+      "evidence": "独立负载容器的 lifecycle 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "mirror-prefix",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow lifecycle",
+      "expected": "两个独立卷匹配同一接收及终止前缀",
+      "evidence": "独立负载容器的 lifecycle 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "issued",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow concurrent",
+      "expected": "领取发放带有提交时代次及尝试号",
+      "evidence": "独立负载容器的 concurrent 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "deferred",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow lifecycle",
+      "expected": "延迟结束前不可领、随后可重新领取",
+      "evidence": "独立负载容器的 lifecycle 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "elapsed",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow lifecycle",
+      "expected": "失效后拒绝旧结果并签发新尝试",
+      "evidence": "独立负载容器的 lifecycle 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "closed",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow lifecycle",
+      "expected": "终止关闭任务且两卷收录单一结果",
+      "evidence": "独立负载容器的 lifecycle 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "result-repeat",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow lifecycle",
+      "expected": "同提交返回同一终止事件，对冲突处置拒绝",
+      "evidence": "独立负载容器的 lifecycle 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "freeze",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow crossing",
+      "expected": "提交时单独记下候选、代次和前缀",
+      "evidence": "独立负载容器的 crossing 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "move",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow crossing",
+      "expected": "前缀核对后只改变该条带的新发放",
+      "evidence": "独立负载容器的 crossing 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "stale-cross",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow crossing",
+      "expected": "已改变的代次拒绝竞争申请",
+      "evidence": "独立负载容器的 crossing 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "reverse",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow crossing",
+      "expected": "反向接替重新取得旧线路当前卷证明",
+      "evidence": "独立负载容器的 crossing 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "old-confirm",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow crossing",
+      "expected": "旧有效结果与新代次发放同时成立",
+      "evidence": "独立负载容器的 crossing 公开响应与持久前缀"
+    },
+    {
+      "workflow_id": "hot-load",
+      "command": "docker compose up -d --wait && docker compose run --rm --no-deps load python -m drill.run --workflow concurrent",
+      "expected": "首发、重投、完成、尾延迟及双边一致",
+      "evidence": "独立负载容器的 concurrent 公开响应与持久前缀"
+    }
+  ]
+}

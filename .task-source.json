@@ -1,0 +1,2499 @@
+{
+  "task_source_schema_version": 1,
+  "cc_feedback_profile": "cc-feedback-2611",
+  "project_domain": "系统与存储",
+  "project_subdirection": "多容器真并发在线切流",
+  "supported_task_types": [
+    "功能开发",
+    "代码重构",
+    "功能优化",
+    "质量保障",
+    "项目维护",
+    "技术讨论",
+    "问题排查与诊断",
+    "部署运维"
+  ],
+  "type_coverage": {
+    "功能开发": {
+      "status": "supported",
+      "reason": "固定受理区间、结果与发放授权相互独立，可扩展新业务入口。",
+      "source_anchors": [
+        "current/intake.py",
+        "current/issuing.py",
+        "current/disposition.py",
+        "current/transfers.py"
+      ]
+    },
+    "Bugfix": {
+      "status": "no_verified_defect",
+      "reason": "已执行的接收、重排、终止、换线、时间边界和恢复检查未证实契约缺陷。",
+      "source_anchors": [
+        "current/database.py",
+        "current/observatory.py"
+      ]
+    },
+    "代码重构": {
+      "status": "supported",
+      "reason": "当前有效租约裁决在领取、处置与读取中分布，可提出保持并发历史等价的职责收敛。",
+      "source_anchors": [
+        "current/issuing.py",
+        "current/disposition.py",
+        "current/observatory.py"
+      ]
+    },
+    "功能优化": {
+      "status": "supported",
+      "reason": "已有领取、期限及空返回行为可迭代，旧令牌和结果回执仍是兼容承诺。",
+      "source_anchors": [
+        "current/issuing.py",
+        "current/disposition.py",
+        "current/mirror_schema.py"
+      ]
+    },
+    "依赖升级与迁移": {
+      "status": "unsupported",
+      "reason": "SQLite/Python/Redis 的现有版本已可运行，尚未选定具备真实迁移语义的新目标和新旧运行对照。",
+      "source_anchors": [
+        "current/database.py",
+        "current/pool_client.py"
+      ]
+    },
+    "质量保障": {
+      "status": "supported",
+      "reason": "来自客户端、控制卷及双边镜像的真实因果事实可以独立判定并发历史。",
+      "source_anchors": [
+        "current/http_service.py",
+        "current/journal.py",
+        "current/observatory.py"
+      ]
+    },
+    "项目维护": {
+      "status": "supported",
+      "reason": "已有多带在线操作和同症状不同处置的公开证据，可支撑项目级操作语义维护；本次优先交付实质性结构改造与运行验证。",
+      "source_anchors": [
+        "current/transfers.py",
+        "current/observatory.py"
+      ]
+    },
+    "技术讨论": {
+      "status": "supported",
+      "reason": "已运行的入口持久卷与独立镜像结构可以对隔离可用性方案作实测决策。",
+      "source_anchors": [
+        "current/database.py",
+        "current/mirror_schema.py",
+        "current/transfers.py"
+      ]
+    },
+    "问题排查与诊断": {
+      "status": "supported",
+      "reason": "公开响应能区分通知故障、镜像落后、凭据过期等不同可复测运行条件。",
+      "source_anchors": [
+        "current/mirror_schema.py",
+        "current/observatory.py",
+        "current/disposition.py"
+      ]
+    },
+    "部署运维": {
+      "status": "supported",
+      "reason": "两条线路、独立卷及现行容器启动顺序允许真实多条带滚动轮替。",
+      "source_anchors": [
+        "current/mirror_schema.py",
+        "current/pool_client.py",
+        "current/transfers.py"
+      ]
+    },
+    "泛Agent需求": {
+      "status": "unsupported",
+      "reason": "产品没有必需的仓库外用户工作流或外部资源交付，避免把代码任务移类。",
+      "source_anchors": [
+        "current/http_service.py",
+        "current/observatory.py"
+      ]
+    }
+  },
+  "prompt_contract": {
+    "schema_version": 1,
+    "mode": "integrated",
+    "baseline_tier": "deep-task-ready",
+    "generation_scope": {
+      "mode": "all_supported"
+    },
+    "maximum_project_prompts": 10,
+    "minimum_active_prompts": {
+      "功能开发": 4,
+      "功能优化": 3,
+      "代码重构": 1,
+      "部署运维": 1,
+      "质量保障": 1
+    },
+    "minimum_anchors": {
+      "功能开发": 15,
+      "功能优化": 15,
+      "代码重构": 15,
+      "部署运维": 15,
+      "质量保障": 15
+    },
+    "capacity_floor": {
+      "modules": 8,
+      "workflows": 10,
+      "mechanisms": 8,
+      "entities": 8,
+      "state_machines": 5,
+      "extension_seams": 12,
+      "tension_points": 10
+    }
+  },
+  "entities": [
+    {
+      "id": "band",
+      "label": "维护条带",
+      "relations": [
+        "routes.band",
+        "jobs.band"
+      ],
+      "invariants": [
+        "每条带独立归属"
+      ]
+    },
+    {
+      "id": "job",
+      "label": "维护请求",
+      "relations": [
+        "jobs.seq",
+        "journal.seq"
+      ],
+      "invariants": [
+        "持久回执指向接收日志"
+      ]
+    },
+    {
+      "id": "intake-key",
+      "label": "接收重投键",
+      "relations": [
+        "jobs.sender",
+        "jobs.key"
+      ],
+      "invariants": [
+        "重复输入绑定原任务"
+      ]
+    },
+    {
+      "id": "lease",
+      "label": "领取凭据",
+      "relations": [
+        "leases.job",
+        "leases.attempt"
+      ],
+      "invariants": [
+        "使用尝试号和有效时间"
+      ]
+    },
+    {
+      "id": "decision",
+      "label": "处置回执",
+      "relations": [
+        "decisions.token",
+        "leases.token"
+      ],
+      "invariants": [
+        "同凭据固定结果"
+      ]
+    },
+    {
+      "id": "route",
+      "label": "发放归属",
+      "relations": [
+        "routes.pool",
+        "routes.epoch"
+      ],
+      "invariants": [
+        "有效交接推进代次"
+      ]
+    },
+    {
+      "id": "transfer",
+      "label": "交接申请",
+      "relations": [
+        "transfers.band",
+        "transfers.fence"
+      ],
+      "invariants": [
+        "固定原代次和候选前缀"
+      ]
+    },
+    {
+      "id": "event",
+      "label": "复制事件",
+      "relations": [
+        "journal.seq",
+        "copied.seq"
+      ],
+      "invariants": [
+        "独立卷按顺序落盘"
+      ]
+    },
+    {
+      "id": "volume",
+      "label": "线路卷",
+      "relations": [
+        "identity.volume",
+        "inbox.id",
+        "finished.event"
+      ],
+      "invariants": [
+        "独立卷区分复制状态"
+      ]
+    }
+  ],
+  "state_machines": [
+    {
+      "subject": "job",
+      "states": [
+        "ready",
+        "leased",
+        "done",
+        "failed"
+      ],
+      "transitions": [
+        "ready->leased",
+        "leased->ready",
+        "leased->leased",
+        "leased->done",
+        "leased->failed"
+      ],
+      "invariants": [
+        "终止后不再发放"
+      ]
+    },
+    {
+      "subject": "lease",
+      "states": [
+        "issued",
+        "elapsed",
+        "resolved"
+      ],
+      "transitions": [
+        "issued->elapsed",
+        "issued->resolved"
+      ],
+      "invariants": [
+        "旧代次不等于失效"
+      ]
+    },
+    {
+      "subject": "transfer",
+      "states": [
+        "open",
+        "activated",
+        "stale"
+      ],
+      "transitions": [
+        "open->activated",
+        "open->stale"
+      ],
+      "invariants": [
+        "代次竞争不覆盖当前决定"
+      ]
+    },
+    {
+      "subject": "route",
+      "states": [
+        "reed",
+        "mist"
+      ],
+      "transitions": [
+        "reed->mist",
+        "mist->reed"
+      ],
+      "invariants": [
+        "来回均采用新代次"
+      ]
+    },
+    {
+      "subject": "volume",
+      "states": [
+        "behind",
+        "ready",
+        "offline"
+      ],
+      "transitions": [
+        "behind->ready",
+        "ready->behind",
+        "ready->offline",
+        "offline->behind",
+        "offline->ready"
+      ],
+      "invariants": [
+        "就绪针对固定核对线"
+      ]
+    }
+  ],
+  "capability_families": [
+    {
+      "family": "首次登记",
+      "occupied_by": [
+        "accept-first"
+      ],
+      "available": true
+    },
+    {
+      "family": "接收回执重投",
+      "occupied_by": [
+        "accept-repeat"
+      ],
+      "available": true
+    },
+    {
+      "family": "接收内容冲突",
+      "occupied_by": [
+        "accept-conflict"
+      ],
+      "available": true
+    },
+    {
+      "family": "终态镜像核对",
+      "occupied_by": [
+        "mirror-prefix"
+      ],
+      "available": true
+    },
+    {
+      "family": "领取待办",
+      "occupied_by": [
+        "issued"
+      ],
+      "available": true
+    },
+    {
+      "family": "重排与空门",
+      "occupied_by": [
+        "deferred"
+      ],
+      "available": true
+    },
+    {
+      "family": "截止与重领",
+      "occupied_by": [
+        "elapsed"
+      ],
+      "available": true
+    },
+    {
+      "family": "终止处置",
+      "occupied_by": [
+        "closed"
+      ],
+      "available": true
+    },
+    {
+      "family": "处置回执重试",
+      "occupied_by": [
+        "result-repeat"
+      ],
+      "available": true
+    },
+    {
+      "family": "交接申请",
+      "occupied_by": [
+        "freeze"
+      ],
+      "available": true
+    },
+    {
+      "family": "在线生效",
+      "occupied_by": [
+        "move"
+      ],
+      "available": true
+    },
+    {
+      "family": "并行申请冲突",
+      "occupied_by": [
+        "stale-cross"
+      ],
+      "available": true
+    },
+    {
+      "family": "反向移交",
+      "occupied_by": [
+        "reverse"
+      ],
+      "available": true
+    },
+    {
+      "family": "旧线结果跨切换",
+      "occupied_by": [
+        "old-confirm"
+      ],
+      "available": true
+    },
+    {
+      "family": "持续写入并交接",
+      "occupied_by": [
+        "hot-load"
+      ],
+      "available": true
+    }
+  ],
+  "extension_seams": [
+    {
+      "id": "accept-first",
+      "anchor": "首次登记",
+      "entry": "POST /api/intake",
+      "distinct_outcome": "锁定待撤回的接收范围",
+      "mechanism": "batch_transaction"
+    },
+    {
+      "id": "accept-repeat",
+      "anchor": "接收回执重投",
+      "entry": "POST /api/intake",
+      "distinct_outcome": "附带来源的派生工作键",
+      "mechanism": "idempotency"
+    },
+    {
+      "id": "accept-conflict",
+      "anchor": "接收内容冲突",
+      "entry": "POST /api/intake",
+      "distinct_outcome": "按发布者检查接收许可",
+      "mechanism": "error_propagation"
+    },
+    {
+      "id": "mirror-prefix",
+      "anchor": "终态镜像核对",
+      "entry": "GET /api/reconcile",
+      "distinct_outcome": "固定差异清单的离线交接凭据",
+      "mechanism": "snapshot_consistency"
+    },
+    {
+      "id": "issued",
+      "anchor": "领取待办",
+      "entry": "POST /api/claim",
+      "distinct_outcome": "多个先决条件联动解锁",
+      "mechanism": "concurrency"
+    },
+    {
+      "id": "deferred",
+      "anchor": "重排与空门",
+      "entry": "POST /api/settle",
+      "distinct_outcome": "暂缓后提供下一次可领通知",
+      "mechanism": "policy_rules"
+    },
+    {
+      "id": "elapsed",
+      "anchor": "截止与重领",
+      "entry": "GET /api/job/{id}",
+      "distinct_outcome": "从当前卷判定是否可安全撤下旧线路",
+      "mechanism": "time_semantics"
+    },
+    {
+      "id": "closed",
+      "anchor": "终止处置",
+      "entry": "POST /api/settle",
+      "distinct_outcome": "对终止原因建立可查询的重派关系",
+      "mechanism": "state_machine"
+    },
+    {
+      "id": "result-repeat",
+      "anchor": "处置回执重试",
+      "entry": "POST /api/settle",
+      "distinct_outcome": "按处置回执登记后续工作",
+      "mechanism": "idempotency"
+    },
+    {
+      "id": "freeze",
+      "anchor": "交接申请",
+      "entry": "POST /api/crossings",
+      "distinct_outcome": "为操作人保留独立交接意向",
+      "mechanism": "export_freeze"
+    },
+    {
+      "id": "move",
+      "anchor": "在线生效",
+      "entry": "POST /api/crossings/{id}/activate",
+      "distinct_outcome": "对一个多条带窗口编排切换意向",
+      "mechanism": "versioning_audit"
+    },
+    {
+      "id": "stale-cross",
+      "anchor": "并行申请冲突",
+      "entry": "POST /api/crossings/{id}/activate",
+      "distinct_outcome": "证明一次竞争交接未产生对外影响",
+      "mechanism": "concurrency"
+    },
+    {
+      "id": "reverse",
+      "anchor": "反向移交",
+      "entry": "POST /api/crossings/{id}/activate",
+      "distinct_outcome": "对历史回切记录做可选择的区间导出",
+      "mechanism": "recovery_rollback"
+    },
+    {
+      "id": "old-confirm",
+      "anchor": "旧线结果跨切换",
+      "entry": "POST /api/settle",
+      "distinct_outcome": "按签发池辨别活跃在途分布",
+      "mechanism": "resource_lifecycle"
+    },
+    {
+      "id": "hot-load",
+      "anchor": "持续写入并交接",
+      "entry": "POST /api/intake 和领取处置",
+      "distinct_outcome": "为一次持续流量生成可核对的批次凭证",
+      "mechanism": "concurrency"
+    }
+  ],
+  "tension_points": [
+    {
+      "workflow_id": "accept-first",
+      "description": "原子提交日志与接收号",
+      "observable_failure": "任务成功但没有对应日志记录"
+    },
+    {
+      "workflow_id": "accept-repeat",
+      "description": "重复请求仍返回原接收号",
+      "observable_failure": "相同输入出现两条持久记录"
+    },
+    {
+      "workflow_id": "accept-conflict",
+      "description": "返回内容冲突，保留原任务",
+      "observable_failure": "重投改写输入绑定"
+    },
+    {
+      "workflow_id": "mirror-prefix",
+      "description": "两个独立卷匹配同一接收及终止前缀",
+      "observable_failure": "响应用不同边界却都显示已核对"
+    },
+    {
+      "workflow_id": "issued",
+      "description": "领取发放带有提交时代次及尝试号",
+      "observable_failure": "同一任务并发拿到两个有效凭据"
+    },
+    {
+      "workflow_id": "deferred",
+      "description": "延迟结束前不可领、随后可重新领取",
+      "observable_failure": "重复在暂缓期限内执行"
+    },
+    {
+      "workflow_id": "elapsed",
+      "description": "失效后拒绝旧结果并签发新尝试",
+      "observable_failure": "旧凭据覆盖后领的工作"
+    },
+    {
+      "workflow_id": "closed",
+      "description": "终止关闭任务且两卷收录单一结果",
+      "observable_failure": "失败任务被静默再次发放"
+    },
+    {
+      "workflow_id": "result-repeat",
+      "description": "同提交返回同一终止事件，对冲突处置拒绝",
+      "observable_failure": "报告多条生效结果或被后续重试改写"
+    },
+    {
+      "workflow_id": "freeze",
+      "description": "提交时单独记下候选、代次和前缀",
+      "observable_failure": "流量推进时申请边界漂移"
+    },
+    {
+      "workflow_id": "move",
+      "description": "前缀核对后只改变该条带的新发放",
+      "observable_failure": "新旧线路同时发放或候选未就绪即接任"
+    },
+    {
+      "workflow_id": "stale-cross",
+      "description": "已改变的代次拒绝竞争申请",
+      "observable_failure": "较早申请覆盖最近决定"
+    },
+    {
+      "workflow_id": "reverse",
+      "description": "反向接替重新取得旧线路当前卷证明",
+      "observable_failure": "重复使用以往代次的接替凭证"
+    },
+    {
+      "workflow_id": "old-confirm",
+      "description": "旧有效结果与新代次发放同时成立",
+      "observable_failure": "切换即丢弃旧结果或错记签发线路"
+    },
+    {
+      "workflow_id": "hot-load",
+      "description": "首发、重投、完成、尾延迟及双边一致",
+      "observable_failure": "只验证顺序调用而漏掉切换期间首发"
+    }
+  ],
+  "prompt_anchors": [
+    {
+      "id": "accept-first-0",
+      "task_type": "功能开发",
+      "capability_family": "首次登记",
+      "subject": "接收",
+      "state": "已提交",
+      "invariant": "原子提交日志与接收号",
+      "observable": "锁定待撤回的接收范围",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "accept-first"
+      ],
+      "extension_seam_id": "accept-first",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-first-1",
+      "task_type": "功能优化",
+      "capability_family": "首次登记",
+      "subject": "接收",
+      "state": "已提交",
+      "invariant": "原子提交日志与接收号",
+      "observable": "接收时支持有边界的待办撤回承诺",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "accept-first"
+      ],
+      "extension_seam_id": "accept-first",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-first-2",
+      "task_type": "代码重构",
+      "capability_family": "首次登记",
+      "subject": "接收",
+      "state": "已提交",
+      "invariant": "原子提交日志与接收号",
+      "observable": "分离接收裁决及协议转换仍能证明：原子提交日志与接收号",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "accept-first"
+      ],
+      "extension_seam_id": "accept-first",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-first-3",
+      "task_type": "部署运维",
+      "capability_family": "首次登记",
+      "subject": "接收",
+      "state": "已提交",
+      "invariant": "原子提交日志与接收号",
+      "observable": "在线轮替的运行程序能复核：原子提交日志与接收号",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "accept-first"
+      ],
+      "extension_seam_id": "accept-first",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-first-4",
+      "task_type": "质量保障",
+      "capability_family": "首次登记",
+      "subject": "接收",
+      "state": "已提交",
+      "invariant": "原子提交日志与接收号",
+      "observable": "独立输入和公开回执能够检测：任务成功但没有对应日志记录",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "accept-first"
+      ],
+      "extension_seam_id": "accept-first",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-repeat-0",
+      "task_type": "功能开发",
+      "capability_family": "接收回执重投",
+      "subject": "接收键",
+      "state": "已占用",
+      "invariant": "重复请求仍返回原接收号",
+      "observable": "附带来源的派生工作键",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "accept-repeat"
+      ],
+      "extension_seam_id": "accept-repeat",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-repeat-1",
+      "task_type": "功能优化",
+      "capability_family": "接收回执重投",
+      "subject": "接收键",
+      "state": "已占用",
+      "invariant": "重复请求仍返回原接收号",
+      "observable": "处置超时后的重投可核对原处置",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "accept-repeat"
+      ],
+      "extension_seam_id": "accept-repeat",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-repeat-2",
+      "task_type": "代码重构",
+      "capability_family": "接收回执重投",
+      "subject": "接收键",
+      "state": "已占用",
+      "invariant": "重复请求仍返回原接收号",
+      "observable": "分离接收键裁决及协议转换仍能证明：重复请求仍返回原接收号",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "accept-repeat"
+      ],
+      "extension_seam_id": "accept-repeat",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-repeat-3",
+      "task_type": "部署运维",
+      "capability_family": "接收回执重投",
+      "subject": "接收键",
+      "state": "已占用",
+      "invariant": "重复请求仍返回原接收号",
+      "observable": "在线轮替的运行程序能复核：重复请求仍返回原接收号",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "accept-repeat"
+      ],
+      "extension_seam_id": "accept-repeat",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-repeat-4",
+      "task_type": "质量保障",
+      "capability_family": "接收回执重投",
+      "subject": "接收键",
+      "state": "已占用",
+      "invariant": "重复请求仍返回原接收号",
+      "observable": "独立输入和公开回执能够检测：相同输入出现两条持久记录",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "accept-repeat"
+      ],
+      "extension_seam_id": "accept-repeat",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-conflict-0",
+      "task_type": "功能开发",
+      "capability_family": "接收内容冲突",
+      "subject": "接收键",
+      "state": "内容不同",
+      "invariant": "返回内容冲突，保留原任务",
+      "observable": "按发布者检查接收许可",
+      "primary_mechanism": "error_propagation",
+      "workflow_ids": [
+        "accept-conflict"
+      ],
+      "extension_seam_id": "accept-conflict",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-conflict-1",
+      "task_type": "功能优化",
+      "capability_family": "接收内容冲突",
+      "subject": "接收键",
+      "state": "内容不同",
+      "invariant": "返回内容冲突，保留原任务",
+      "observable": "请求冲突细化到可据以重试的冲突身份",
+      "primary_mechanism": "error_propagation",
+      "workflow_ids": [
+        "accept-conflict"
+      ],
+      "extension_seam_id": "accept-conflict",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-conflict-2",
+      "task_type": "代码重构",
+      "capability_family": "接收内容冲突",
+      "subject": "接收键",
+      "state": "内容不同",
+      "invariant": "返回内容冲突，保留原任务",
+      "observable": "分离接收键裁决及协议转换仍能证明：返回内容冲突，保留原任务",
+      "primary_mechanism": "error_propagation",
+      "workflow_ids": [
+        "accept-conflict"
+      ],
+      "extension_seam_id": "accept-conflict",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-conflict-3",
+      "task_type": "部署运维",
+      "capability_family": "接收内容冲突",
+      "subject": "接收键",
+      "state": "内容不同",
+      "invariant": "返回内容冲突，保留原任务",
+      "observable": "在线轮替的运行程序能复核：返回内容冲突，保留原任务",
+      "primary_mechanism": "error_propagation",
+      "workflow_ids": [
+        "accept-conflict"
+      ],
+      "extension_seam_id": "accept-conflict",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "accept-conflict-4",
+      "task_type": "质量保障",
+      "capability_family": "接收内容冲突",
+      "subject": "接收键",
+      "state": "内容不同",
+      "invariant": "返回内容冲突，保留原任务",
+      "observable": "独立输入和公开回执能够检测：重投改写输入绑定",
+      "primary_mechanism": "error_propagation",
+      "workflow_ids": [
+        "accept-conflict"
+      ],
+      "extension_seam_id": "accept-conflict",
+      "source_anchors": [
+        "current/intake.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/intake.py"
+        ],
+        "functions": [
+          "submit"
+        ]
+      }
+    },
+    {
+      "id": "mirror-prefix-0",
+      "task_type": "功能开发",
+      "capability_family": "终态镜像核对",
+      "subject": "线路卷",
+      "state": "对齐",
+      "invariant": "两个独立卷匹配同一接收及终止前缀",
+      "observable": "固定差异清单的离线交接凭据",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "mirror-prefix"
+      ],
+      "extension_seam_id": "mirror-prefix",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "id": "mirror-prefix-1",
+      "task_type": "功能优化",
+      "capability_family": "终态镜像核对",
+      "subject": "线路卷",
+      "state": "对齐",
+      "invariant": "两个独立卷匹配同一接收及终止前缀",
+      "observable": "镜像暂未满足前缀时提供可验证后续状态",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "mirror-prefix"
+      ],
+      "extension_seam_id": "mirror-prefix",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "id": "mirror-prefix-2",
+      "task_type": "代码重构",
+      "capability_family": "终态镜像核对",
+      "subject": "线路卷",
+      "state": "对齐",
+      "invariant": "两个独立卷匹配同一接收及终止前缀",
+      "observable": "分离线路卷裁决及协议转换仍能证明：两个独立卷匹配同一接收及终止前缀",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "mirror-prefix"
+      ],
+      "extension_seam_id": "mirror-prefix",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "id": "mirror-prefix-3",
+      "task_type": "部署运维",
+      "capability_family": "终态镜像核对",
+      "subject": "线路卷",
+      "state": "对齐",
+      "invariant": "两个独立卷匹配同一接收及终止前缀",
+      "observable": "在线轮替的运行程序能复核：两个独立卷匹配同一接收及终止前缀",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "mirror-prefix"
+      ],
+      "extension_seam_id": "mirror-prefix",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "id": "mirror-prefix-4",
+      "task_type": "质量保障",
+      "capability_family": "终态镜像核对",
+      "subject": "线路卷",
+      "state": "对齐",
+      "invariant": "两个独立卷匹配同一接收及终止前缀",
+      "observable": "独立输入和公开回执能够检测：响应用不同边界却都显示已核对",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "mirror-prefix"
+      ],
+      "extension_seam_id": "mirror-prefix",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "id": "issued-0",
+      "task_type": "功能开发",
+      "capability_family": "领取待办",
+      "subject": "凭据",
+      "state": "有效",
+      "invariant": "领取发放带有提交时代次及尝试号",
+      "observable": "多个先决条件联动解锁",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "issued"
+      ],
+      "extension_seam_id": "issued",
+      "source_anchors": [
+        "current/issuing.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/issuing.py"
+        ],
+        "functions": [
+          "claim"
+        ]
+      }
+    },
+    {
+      "id": "issued-1",
+      "task_type": "功能优化",
+      "capability_family": "领取待办",
+      "subject": "凭据",
+      "state": "有效",
+      "invariant": "领取发放带有提交时代次及尝试号",
+      "observable": "不同等待级别的领取公平性",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "issued"
+      ],
+      "extension_seam_id": "issued",
+      "source_anchors": [
+        "current/issuing.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/issuing.py"
+        ],
+        "functions": [
+          "claim"
+        ]
+      }
+    },
+    {
+      "id": "issued-2",
+      "task_type": "代码重构",
+      "capability_family": "领取待办",
+      "subject": "凭据",
+      "state": "有效",
+      "invariant": "领取发放带有提交时代次及尝试号",
+      "observable": "分离凭据裁决及协议转换仍能证明：领取发放带有提交时代次及尝试号",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "issued"
+      ],
+      "extension_seam_id": "issued",
+      "source_anchors": [
+        "current/issuing.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/issuing.py"
+        ],
+        "functions": [
+          "claim"
+        ]
+      }
+    },
+    {
+      "id": "issued-3",
+      "task_type": "部署运维",
+      "capability_family": "领取待办",
+      "subject": "凭据",
+      "state": "有效",
+      "invariant": "领取发放带有提交时代次及尝试号",
+      "observable": "在线轮替的运行程序能复核：领取发放带有提交时代次及尝试号",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "issued"
+      ],
+      "extension_seam_id": "issued",
+      "source_anchors": [
+        "current/issuing.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/issuing.py"
+        ],
+        "functions": [
+          "claim"
+        ]
+      }
+    },
+    {
+      "id": "issued-4",
+      "task_type": "质量保障",
+      "capability_family": "领取待办",
+      "subject": "凭据",
+      "state": "有效",
+      "invariant": "领取发放带有提交时代次及尝试号",
+      "observable": "独立输入和公开回执能够检测：同一任务并发拿到两个有效凭据",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "issued"
+      ],
+      "extension_seam_id": "issued",
+      "source_anchors": [
+        "current/issuing.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/issuing.py"
+        ],
+        "functions": [
+          "claim"
+        ]
+      }
+    },
+    {
+      "id": "deferred-0",
+      "task_type": "功能开发",
+      "capability_family": "重排与空门",
+      "subject": "请求",
+      "state": "已暂缓",
+      "invariant": "延迟结束前不可领、随后可重新领取",
+      "observable": "暂缓后提供下一次可领通知",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "deferred"
+      ],
+      "extension_seam_id": "deferred",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "deferred-1",
+      "task_type": "功能优化",
+      "capability_family": "重排与空门",
+      "subject": "请求",
+      "state": "已暂缓",
+      "invariant": "延迟结束前不可领、随后可重新领取",
+      "observable": "推迟重新领取而保留可见状态",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "deferred"
+      ],
+      "extension_seam_id": "deferred",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "deferred-2",
+      "task_type": "代码重构",
+      "capability_family": "重排与空门",
+      "subject": "请求",
+      "state": "已暂缓",
+      "invariant": "延迟结束前不可领、随后可重新领取",
+      "observable": "分离请求裁决及协议转换仍能证明：延迟结束前不可领、随后可重新领取",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "deferred"
+      ],
+      "extension_seam_id": "deferred",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "deferred-3",
+      "task_type": "部署运维",
+      "capability_family": "重排与空门",
+      "subject": "请求",
+      "state": "已暂缓",
+      "invariant": "延迟结束前不可领、随后可重新领取",
+      "observable": "在线轮替的运行程序能复核：延迟结束前不可领、随后可重新领取",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "deferred"
+      ],
+      "extension_seam_id": "deferred",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "deferred-4",
+      "task_type": "质量保障",
+      "capability_family": "重排与空门",
+      "subject": "请求",
+      "state": "已暂缓",
+      "invariant": "延迟结束前不可领、随后可重新领取",
+      "observable": "独立输入和公开回执能够检测：重复在暂缓期限内执行",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "deferred"
+      ],
+      "extension_seam_id": "deferred",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "elapsed-0",
+      "task_type": "功能开发",
+      "capability_family": "截止与重领",
+      "subject": "凭据",
+      "state": "已过期",
+      "invariant": "失效后拒绝旧结果并签发新尝试",
+      "observable": "从当前卷判定是否可安全撤下旧线路",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "elapsed"
+      ],
+      "extension_seam_id": "elapsed",
+      "source_anchors": [
+        "current/lease_store.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/lease_store.py"
+        ],
+        "functions": [
+          "issue"
+        ]
+      }
+    },
+    {
+      "id": "elapsed-1",
+      "task_type": "功能优化",
+      "capability_family": "截止与重领",
+      "subject": "凭据",
+      "state": "已过期",
+      "invariant": "失效后拒绝旧结果并签发新尝试",
+      "observable": "在合法在途期间有上界地延长租期",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "elapsed"
+      ],
+      "extension_seam_id": "elapsed",
+      "source_anchors": [
+        "current/lease_store.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/lease_store.py"
+        ],
+        "functions": [
+          "issue"
+        ]
+      }
+    },
+    {
+      "id": "elapsed-2",
+      "task_type": "代码重构",
+      "capability_family": "截止与重领",
+      "subject": "凭据",
+      "state": "已过期",
+      "invariant": "失效后拒绝旧结果并签发新尝试",
+      "observable": "分离凭据裁决及协议转换仍能证明：失效后拒绝旧结果并签发新尝试",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "elapsed"
+      ],
+      "extension_seam_id": "elapsed",
+      "source_anchors": [
+        "current/lease_store.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/lease_store.py"
+        ],
+        "functions": [
+          "issue"
+        ]
+      }
+    },
+    {
+      "id": "elapsed-3",
+      "task_type": "部署运维",
+      "capability_family": "截止与重领",
+      "subject": "凭据",
+      "state": "已过期",
+      "invariant": "失效后拒绝旧结果并签发新尝试",
+      "observable": "在线轮替的运行程序能复核：失效后拒绝旧结果并签发新尝试",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "elapsed"
+      ],
+      "extension_seam_id": "elapsed",
+      "source_anchors": [
+        "current/lease_store.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/lease_store.py"
+        ],
+        "functions": [
+          "issue"
+        ]
+      }
+    },
+    {
+      "id": "elapsed-4",
+      "task_type": "质量保障",
+      "capability_family": "截止与重领",
+      "subject": "凭据",
+      "state": "已过期",
+      "invariant": "失效后拒绝旧结果并签发新尝试",
+      "observable": "独立输入和公开回执能够检测：旧凭据覆盖后领的工作",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "elapsed"
+      ],
+      "extension_seam_id": "elapsed",
+      "source_anchors": [
+        "current/lease_store.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/lease_store.py"
+        ],
+        "functions": [
+          "issue"
+        ]
+      }
+    },
+    {
+      "id": "closed-0",
+      "task_type": "功能开发",
+      "capability_family": "终止处置",
+      "subject": "请求",
+      "state": "已终止",
+      "invariant": "终止关闭任务且两卷收录单一结果",
+      "observable": "对终止原因建立可查询的重派关系",
+      "primary_mechanism": "state_machine",
+      "workflow_ids": [
+        "closed"
+      ],
+      "extension_seam_id": "closed",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "closed-1",
+      "task_type": "功能优化",
+      "capability_family": "终止处置",
+      "subject": "请求",
+      "state": "已终止",
+      "invariant": "终止关闭任务且两卷收录单一结果",
+      "observable": "让终止之后的历史保留更多可复验上下文",
+      "primary_mechanism": "state_machine",
+      "workflow_ids": [
+        "closed"
+      ],
+      "extension_seam_id": "closed",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "closed-2",
+      "task_type": "代码重构",
+      "capability_family": "终止处置",
+      "subject": "请求",
+      "state": "已终止",
+      "invariant": "终止关闭任务且两卷收录单一结果",
+      "observable": "分离请求裁决及协议转换仍能证明：终止关闭任务且两卷收录单一结果",
+      "primary_mechanism": "state_machine",
+      "workflow_ids": [
+        "closed"
+      ],
+      "extension_seam_id": "closed",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "closed-3",
+      "task_type": "部署运维",
+      "capability_family": "终止处置",
+      "subject": "请求",
+      "state": "已终止",
+      "invariant": "终止关闭任务且两卷收录单一结果",
+      "observable": "在线轮替的运行程序能复核：终止关闭任务且两卷收录单一结果",
+      "primary_mechanism": "state_machine",
+      "workflow_ids": [
+        "closed"
+      ],
+      "extension_seam_id": "closed",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "closed-4",
+      "task_type": "质量保障",
+      "capability_family": "终止处置",
+      "subject": "请求",
+      "state": "已终止",
+      "invariant": "终止关闭任务且两卷收录单一结果",
+      "observable": "独立输入和公开回执能够检测：失败任务被静默再次发放",
+      "primary_mechanism": "state_machine",
+      "workflow_ids": [
+        "closed"
+      ],
+      "extension_seam_id": "closed",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "result-repeat-0",
+      "task_type": "功能开发",
+      "capability_family": "处置回执重试",
+      "subject": "处置",
+      "state": "已记录",
+      "invariant": "同提交返回同一终止事件，对冲突处置拒绝",
+      "observable": "按处置回执登记后续工作",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "result-repeat"
+      ],
+      "extension_seam_id": "result-repeat",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "receipt"
+        ]
+      }
+    },
+    {
+      "id": "result-repeat-1",
+      "task_type": "功能优化",
+      "capability_family": "处置回执重试",
+      "subject": "处置",
+      "state": "已记录",
+      "invariant": "同提交返回同一终止事件，对冲突处置拒绝",
+      "observable": "已有结果重投附带相同提交事实",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "result-repeat"
+      ],
+      "extension_seam_id": "result-repeat",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "receipt"
+        ]
+      }
+    },
+    {
+      "id": "result-repeat-2",
+      "task_type": "代码重构",
+      "capability_family": "处置回执重试",
+      "subject": "处置",
+      "state": "已记录",
+      "invariant": "同提交返回同一终止事件，对冲突处置拒绝",
+      "observable": "分离处置裁决及协议转换仍能证明：同提交返回同一终止事件，对冲突处置拒绝",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "result-repeat"
+      ],
+      "extension_seam_id": "result-repeat",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "receipt"
+        ]
+      }
+    },
+    {
+      "id": "result-repeat-3",
+      "task_type": "部署运维",
+      "capability_family": "处置回执重试",
+      "subject": "处置",
+      "state": "已记录",
+      "invariant": "同提交返回同一终止事件，对冲突处置拒绝",
+      "observable": "在线轮替的运行程序能复核：同提交返回同一终止事件，对冲突处置拒绝",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "result-repeat"
+      ],
+      "extension_seam_id": "result-repeat",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "receipt"
+        ]
+      }
+    },
+    {
+      "id": "result-repeat-4",
+      "task_type": "质量保障",
+      "capability_family": "处置回执重试",
+      "subject": "处置",
+      "state": "已记录",
+      "invariant": "同提交返回同一终止事件，对冲突处置拒绝",
+      "observable": "独立输入和公开回执能够检测：报告多条生效结果或被后续重试改写",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "result-repeat"
+      ],
+      "extension_seam_id": "result-repeat",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "receipt"
+        ]
+      }
+    },
+    {
+      "id": "freeze-0",
+      "task_type": "功能开发",
+      "capability_family": "交接申请",
+      "subject": "交接",
+      "state": "已申请",
+      "invariant": "提交时单独记下候选、代次和前缀",
+      "observable": "为操作人保留独立交接意向",
+      "primary_mechanism": "export_freeze",
+      "workflow_ids": [
+        "freeze"
+      ],
+      "extension_seam_id": "freeze",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "request"
+        ]
+      }
+    },
+    {
+      "id": "freeze-1",
+      "task_type": "功能优化",
+      "capability_family": "交接申请",
+      "subject": "交接",
+      "state": "已申请",
+      "invariant": "提交时单独记下候选、代次和前缀",
+      "observable": "候选接替申请分离新确认与重复确认",
+      "primary_mechanism": "export_freeze",
+      "workflow_ids": [
+        "freeze"
+      ],
+      "extension_seam_id": "freeze",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "request"
+        ]
+      }
+    },
+    {
+      "id": "freeze-2",
+      "task_type": "代码重构",
+      "capability_family": "交接申请",
+      "subject": "交接",
+      "state": "已申请",
+      "invariant": "提交时单独记下候选、代次和前缀",
+      "observable": "分离交接裁决及协议转换仍能证明：提交时单独记下候选、代次和前缀",
+      "primary_mechanism": "export_freeze",
+      "workflow_ids": [
+        "freeze"
+      ],
+      "extension_seam_id": "freeze",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "request"
+        ]
+      }
+    },
+    {
+      "id": "freeze-3",
+      "task_type": "部署运维",
+      "capability_family": "交接申请",
+      "subject": "交接",
+      "state": "已申请",
+      "invariant": "提交时单独记下候选、代次和前缀",
+      "observable": "在线轮替的运行程序能复核：提交时单独记下候选、代次和前缀",
+      "primary_mechanism": "export_freeze",
+      "workflow_ids": [
+        "freeze"
+      ],
+      "extension_seam_id": "freeze",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "request"
+        ]
+      }
+    },
+    {
+      "id": "freeze-4",
+      "task_type": "质量保障",
+      "capability_family": "交接申请",
+      "subject": "交接",
+      "state": "已申请",
+      "invariant": "提交时单独记下候选、代次和前缀",
+      "observable": "独立输入和公开回执能够检测：流量推进时申请边界漂移",
+      "primary_mechanism": "export_freeze",
+      "workflow_ids": [
+        "freeze"
+      ],
+      "extension_seam_id": "freeze",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "request"
+        ]
+      }
+    },
+    {
+      "id": "move-0",
+      "task_type": "功能开发",
+      "capability_family": "在线生效",
+      "subject": "条带",
+      "state": "新代次",
+      "invariant": "前缀核对后只改变该条带的新发放",
+      "observable": "对一个多条带窗口编排切换意向",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "move"
+      ],
+      "extension_seam_id": "move",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "move-1",
+      "task_type": "功能优化",
+      "capability_family": "在线生效",
+      "subject": "条带",
+      "state": "新代次",
+      "invariant": "前缀核对后只改变该条带的新发放",
+      "observable": "为首次空领提供能跨切换的等待行为",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "move"
+      ],
+      "extension_seam_id": "move",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "move-2",
+      "task_type": "代码重构",
+      "capability_family": "在线生效",
+      "subject": "条带",
+      "state": "新代次",
+      "invariant": "前缀核对后只改变该条带的新发放",
+      "observable": "分离条带裁决及协议转换仍能证明：前缀核对后只改变该条带的新发放",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "move"
+      ],
+      "extension_seam_id": "move",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "move-3",
+      "task_type": "部署运维",
+      "capability_family": "在线生效",
+      "subject": "条带",
+      "state": "新代次",
+      "invariant": "前缀核对后只改变该条带的新发放",
+      "observable": "在线轮替的运行程序能复核：前缀核对后只改变该条带的新发放",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "move"
+      ],
+      "extension_seam_id": "move",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "move-4",
+      "task_type": "质量保障",
+      "capability_family": "在线生效",
+      "subject": "条带",
+      "state": "新代次",
+      "invariant": "前缀核对后只改变该条带的新发放",
+      "observable": "独立输入和公开回执能够检测：新旧线路同时发放或候选未就绪即接任",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "move"
+      ],
+      "extension_seam_id": "move",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "stale-cross-0",
+      "task_type": "功能开发",
+      "capability_family": "并行申请冲突",
+      "subject": "交接",
+      "state": "已失效",
+      "invariant": "已改变的代次拒绝竞争申请",
+      "observable": "证明一次竞争交接未产生对外影响",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "stale-cross"
+      ],
+      "extension_seam_id": "stale-cross",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "stale-cross-1",
+      "task_type": "功能优化",
+      "capability_family": "并行申请冲突",
+      "subject": "交接",
+      "state": "已失效",
+      "invariant": "已改变的代次拒绝竞争申请",
+      "observable": "竞争申请失败时让操作者辨别当前决定",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "stale-cross"
+      ],
+      "extension_seam_id": "stale-cross",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "stale-cross-2",
+      "task_type": "代码重构",
+      "capability_family": "并行申请冲突",
+      "subject": "交接",
+      "state": "已失效",
+      "invariant": "已改变的代次拒绝竞争申请",
+      "observable": "分离交接裁决及协议转换仍能证明：已改变的代次拒绝竞争申请",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "stale-cross"
+      ],
+      "extension_seam_id": "stale-cross",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "stale-cross-3",
+      "task_type": "部署运维",
+      "capability_family": "并行申请冲突",
+      "subject": "交接",
+      "state": "已失效",
+      "invariant": "已改变的代次拒绝竞争申请",
+      "observable": "在线轮替的运行程序能复核：已改变的代次拒绝竞争申请",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "stale-cross"
+      ],
+      "extension_seam_id": "stale-cross",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "stale-cross-4",
+      "task_type": "质量保障",
+      "capability_family": "并行申请冲突",
+      "subject": "交接",
+      "state": "已失效",
+      "invariant": "已改变的代次拒绝竞争申请",
+      "observable": "独立输入和公开回执能够检测：较早申请覆盖最近决定",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "stale-cross"
+      ],
+      "extension_seam_id": "stale-cross",
+      "source_anchors": [
+        "current/transfers.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/transfers.py"
+        ],
+        "functions": [
+          "activate"
+        ]
+      }
+    },
+    {
+      "id": "reverse-0",
+      "task_type": "功能开发",
+      "capability_family": "反向移交",
+      "subject": "条带",
+      "state": "反向新代次",
+      "invariant": "反向接替重新取得旧线路当前卷证明",
+      "observable": "对历史回切记录做可选择的区间导出",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "reverse"
+      ],
+      "extension_seam_id": "reverse",
+      "source_anchors": [
+        "current/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/routes.py"
+        ],
+        "functions": [
+          "promote"
+        ]
+      }
+    },
+    {
+      "id": "reverse-1",
+      "task_type": "功能优化",
+      "capability_family": "反向移交",
+      "subject": "条带",
+      "state": "反向新代次",
+      "invariant": "反向接替重新取得旧线路当前卷证明",
+      "observable": "验证后返回明确反向目标信息",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "reverse"
+      ],
+      "extension_seam_id": "reverse",
+      "source_anchors": [
+        "current/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/routes.py"
+        ],
+        "functions": [
+          "promote"
+        ]
+      }
+    },
+    {
+      "id": "reverse-2",
+      "task_type": "代码重构",
+      "capability_family": "反向移交",
+      "subject": "条带",
+      "state": "反向新代次",
+      "invariant": "反向接替重新取得旧线路当前卷证明",
+      "observable": "分离条带裁决及协议转换仍能证明：反向接替重新取得旧线路当前卷证明",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "reverse"
+      ],
+      "extension_seam_id": "reverse",
+      "source_anchors": [
+        "current/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/routes.py"
+        ],
+        "functions": [
+          "promote"
+        ]
+      }
+    },
+    {
+      "id": "reverse-3",
+      "task_type": "部署运维",
+      "capability_family": "反向移交",
+      "subject": "条带",
+      "state": "反向新代次",
+      "invariant": "反向接替重新取得旧线路当前卷证明",
+      "observable": "在线轮替的运行程序能复核：反向接替重新取得旧线路当前卷证明",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "reverse"
+      ],
+      "extension_seam_id": "reverse",
+      "source_anchors": [
+        "current/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/routes.py"
+        ],
+        "functions": [
+          "promote"
+        ]
+      }
+    },
+    {
+      "id": "reverse-4",
+      "task_type": "质量保障",
+      "capability_family": "反向移交",
+      "subject": "条带",
+      "state": "反向新代次",
+      "invariant": "反向接替重新取得旧线路当前卷证明",
+      "observable": "独立输入和公开回执能够检测：重复使用以往代次的接替凭证",
+      "primary_mechanism": "recovery_rollback",
+      "workflow_ids": [
+        "reverse"
+      ],
+      "extension_seam_id": "reverse",
+      "source_anchors": [
+        "current/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/routes.py"
+        ],
+        "functions": [
+          "promote"
+        ]
+      }
+    },
+    {
+      "id": "old-confirm-0",
+      "task_type": "功能开发",
+      "capability_family": "旧线结果跨切换",
+      "subject": "尝试",
+      "state": "旧线路仍存活",
+      "invariant": "旧有效结果与新代次发放同时成立",
+      "observable": "按签发池辨别活跃在途分布",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "old-confirm"
+      ],
+      "extension_seam_id": "old-confirm",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "old-confirm-1",
+      "task_type": "功能优化",
+      "capability_family": "旧线结果跨切换",
+      "subject": "尝试",
+      "state": "旧线路仍存活",
+      "invariant": "旧有效结果与新代次发放同时成立",
+      "observable": "跨线结果在页面连续可追溯",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "old-confirm"
+      ],
+      "extension_seam_id": "old-confirm",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "old-confirm-2",
+      "task_type": "代码重构",
+      "capability_family": "旧线结果跨切换",
+      "subject": "尝试",
+      "state": "旧线路仍存活",
+      "invariant": "旧有效结果与新代次发放同时成立",
+      "observable": "分离尝试裁决及协议转换仍能证明：旧有效结果与新代次发放同时成立",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "old-confirm"
+      ],
+      "extension_seam_id": "old-confirm",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "old-confirm-3",
+      "task_type": "部署运维",
+      "capability_family": "旧线结果跨切换",
+      "subject": "尝试",
+      "state": "旧线路仍存活",
+      "invariant": "旧有效结果与新代次发放同时成立",
+      "observable": "在线轮替的运行程序能复核：旧有效结果与新代次发放同时成立",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "old-confirm"
+      ],
+      "extension_seam_id": "old-confirm",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "old-confirm-4",
+      "task_type": "质量保障",
+      "capability_family": "旧线结果跨切换",
+      "subject": "尝试",
+      "state": "旧线路仍存活",
+      "invariant": "旧有效结果与新代次发放同时成立",
+      "observable": "独立输入和公开回执能够检测：切换即丢弃旧结果或错记签发线路",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "old-confirm"
+      ],
+      "extension_seam_id": "old-confirm",
+      "source_anchors": [
+        "current/disposition.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/disposition.py"
+        ],
+        "functions": [
+          "settle"
+        ]
+      }
+    },
+    {
+      "id": "hot-load-0",
+      "task_type": "功能开发",
+      "capability_family": "持续写入并交接",
+      "subject": "请求序列",
+      "state": "前中后重叠",
+      "invariant": "首发、重投、完成、尾延迟及双边一致",
+      "observable": "为一次持续流量生成可核对的批次凭证",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "hot-load"
+      ],
+      "extension_seam_id": "hot-load",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "id": "hot-load-1",
+      "task_type": "功能优化",
+      "capability_family": "持续写入并交接",
+      "subject": "请求序列",
+      "state": "前中后重叠",
+      "invariant": "首发、重投、完成、尾延迟及双边一致",
+      "observable": "低负载下自动结束未获得结果的长等待",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "hot-load"
+      ],
+      "extension_seam_id": "hot-load",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "id": "hot-load-2",
+      "task_type": "代码重构",
+      "capability_family": "持续写入并交接",
+      "subject": "请求序列",
+      "state": "前中后重叠",
+      "invariant": "首发、重投、完成、尾延迟及双边一致",
+      "observable": "分离请求序列裁决及协议转换仍能证明：首发、重投、完成、尾延迟及双边一致",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "hot-load"
+      ],
+      "extension_seam_id": "hot-load",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "id": "hot-load-3",
+      "task_type": "部署运维",
+      "capability_family": "持续写入并交接",
+      "subject": "请求序列",
+      "state": "前中后重叠",
+      "invariant": "首发、重投、完成、尾延迟及双边一致",
+      "observable": "在线轮替的运行程序能复核：首发、重投、完成、尾延迟及双边一致",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "hot-load"
+      ],
+      "extension_seam_id": "hot-load",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "id": "hot-load-4",
+      "task_type": "质量保障",
+      "capability_family": "持续写入并交接",
+      "subject": "请求序列",
+      "state": "前中后重叠",
+      "invariant": "首发、重投、完成、尾延迟及双边一致",
+      "observable": "独立输入和公开回执能够检测：只验证顺序调用而漏掉切换期间首发",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "hot-load"
+      ],
+      "extension_seam_id": "hot-load",
+      "source_anchors": [
+        "current/observatory.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "current/observatory.py"
+        ],
+        "functions": [
+          "reconcile"
+        ]
+      }
+    }
+  ]
+}
